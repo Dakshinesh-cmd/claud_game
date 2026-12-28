@@ -1,0 +1,1337 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, user-scalable=no" />
+  <title>Vitric Alembic</title>
+  <style>
+    :root {
+      --bg-deep: #0b090c;
+      --accent-pos: #ff9c42;
+      --accent-neg: #4de0d2;
+      --accent-vapor: #e4b8ff;
+      --danger: #ff4f6d;
+      --text-main: #f4ece6;
+      --text-dim: #a39590;
+    }
+
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+      user-select: none;
+      -webkit-user-select: none;
+    }
+
+    html, body {
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: var(--bg-deep);
+      color: var(--text-main);
+      font-family: "Segoe UI", system-ui, -apple-system, sans-serif;
+    }
+
+    canvas {
+      display: block;
+      width: 100%;
+      height: 100%;
+      touch-action: none;
+    }
+
+    /* HUD */
+    #hud {
+      position: fixed;
+      inset: 0;
+      pointer-events: none;
+      display: flex;
+      flex-direction: column;
+      justify-content: space-between;
+      padding: 18px 22px;
+      z-index: 10;
+    }
+
+    .hud-top {
+      display: flex;
+      justify-content: space-between;
+      align-items: flex-start;
+      gap: 16px;
+    }
+
+    .hud-group {
+      display: flex;
+      align-items: center;
+      gap: 14px;
+    }
+
+    .stat-box {
+      background: rgba(16, 12, 18, 0.62);
+      border: 1px solid rgba(255, 224, 200, 0.14);
+      backdrop-filter: blur(6px);
+      border-radius: 10px;
+      padding: 8px 14px;
+      min-width: 92px;
+    }
+
+    .stat-label {
+      font-size: 10px;
+      letter-spacing: 0.14em;
+      text-transform: uppercase;
+      color: var(--text-dim);
+      margin-bottom: 2px;
+    }
+
+    .stat-value {
+      font-size: 22px;
+      font-weight: 700;
+      font-variant-numeric: tabular-nums;
+      line-height: 1.1;
+    }
+
+    .combo-badge {
+      font-size: 13px;
+      font-weight: 700;
+      color: var(--accent-pos);
+      margin-left: 6px;
+    }
+
+    .integrity-pips {
+      display: flex;
+      gap: 7px;
+      align-items: center;
+      height: 24px;
+    }
+
+    .pip {
+      width: 16px;
+      height: 20px;
+      border-radius: 50% 50% 42% 42% / 62% 62% 38% 38%;
+      border: 1.5px solid rgba(220, 245, 255, 0.85);
+      background: linear-gradient(160deg, rgba(190, 240, 255, 0.85), rgba(77, 224, 210, 0.35));
+      box-shadow: 0 0 10px rgba(77, 224, 210, 0.45);
+      transition: transform 0.2s ease, opacity 0.25s ease, background 0.25s ease;
+    }
+
+    .pip.broken {
+      opacity: 0.2;
+      background: transparent;
+      border-color: rgba(255, 90, 110, 0.5);
+      box-shadow: none;
+      transform: scale(0.85);
+    }
+
+    #mute-btn {
+      pointer-events: auto;
+      cursor: pointer;
+      background: rgba(16, 12, 18, 0.62);
+      border: 1px solid rgba(255, 224, 200, 0.16);
+      color: var(--text-main);
+      border-radius: 10px;
+      width: 42px;
+      height: 42px;
+      display: grid;
+      place-items: center;
+      font-size: 18px;
+      transition: border-color 0.2s, background 0.2s;
+    }
+
+    #mute-btn:hover {
+      border-color: rgba(255, 224, 200, 0.4);
+      background: rgba(30, 22, 32, 0.78);
+    }
+
+    /* Overlays */
+    .overlay {
+      position: fixed;
+      inset: 0;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      z-index: 20;
+      background: radial-gradient(circle at 50% 45%, rgba(16, 10, 14, 0.42), rgba(8, 6, 10, 0.82));
+      backdrop-filter: blur(4px);
+      transition: opacity 0.28s ease;
+    }
+
+    .overlay.hidden {
+      opacity: 0;
+      pointer-events: none;
+    }
+
+    .card {
+      width: min(92vw, 440px);
+      background: rgba(18, 13, 20, 0.88);
+      border: 1px solid rgba(255, 210, 175, 0.2);
+      border-radius: 18px;
+      padding: 30px 28px;
+      text-align: center;
+      box-shadow: 0 24px 64px rgba(0, 0, 0, 0.6), inset 0 1px 0 rgba(255, 255, 255, 0.08);
+    }
+
+    .title {
+      font-size: 32px;
+      font-weight: 800;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      background: linear-gradient(120deg, var(--accent-pos), #fff3e6 48%, var(--accent-neg));
+      -webkit-background-clip: text;
+      background-clip: text;
+      color: transparent;
+      margin-bottom: 6px;
+    }
+
+    .subtitle {
+      font-size: 13px;
+      color: var(--text-dim);
+      margin-bottom: 22px;
+      line-height: 1.5;
+    }
+
+    .legend {
+      display: grid;
+      grid-template-columns: 1fr 1fr;
+      gap: 10px;
+      text-align: left;
+      margin-bottom: 24px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 9px;
+      font-size: 12px;
+      color: #e6dbd4;
+      background: rgba(255, 255, 255, 0.035);
+      border: 1px solid rgba(255, 255, 255, 0.07);
+      border-radius: 10px;
+      padding: 8px 10px;
+    }
+
+    .swatch {
+      width: 24px;
+      height: 24px;
+      border-radius: 6px;
+      display: grid;
+      place-items: center;
+      font-weight: 800;
+      font-size: 14px;
+      flex-shrink: 0;
+    }
+
+    .swatch.pos {
+      background: rgba(255, 156, 66, 0.2);
+      border: 1.5px solid var(--accent-pos);
+      color: var(--accent-pos);
+    }
+
+    .swatch.neg {
+      background: rgba(77, 224, 210, 0.18);
+      border: 1.5px solid var(--accent-neg);
+      color: var(--accent-neg);
+    }
+
+    .swatch.vapor {
+      border-radius: 50%;
+      background: radial-gradient(circle, #f6e6ff, rgba(228, 184, 255, 0.25));
+      border: 1px solid var(--accent-vapor);
+      color: #fff;
+      font-size: 11px;
+    }
+
+    .swatch.shard {
+      background: rgba(255, 79, 109, 0.16);
+      border: 1.5px solid var(--danger);
+      color: #ffdbe2;
+      clip-path: polygon(50% 4%, 92% 90%, 8% 90%);
+      font-size: 10px;
+      padding-top: 6px;
+    }
+
+    .controls-hint {
+      font-size: 12px;
+      color: var(--text-dim);
+      margin-bottom: 22px;
+    }
+
+    kbd {
+      display: inline-block;
+      padding: 2px 6px;
+      font-size: 11px;
+      font-family: inherit;
+      background: rgba(255, 255, 255, 0.08);
+      border: 1px solid rgba(255, 255, 255, 0.16);
+      border-radius: 5px;
+      color: var(--text-main);
+    }
+
+    .btn {
+      width: 100%;
+      cursor: pointer;
+      border: none;
+      border-radius: 12px;
+      padding: 13px 20px;
+      font-size: 15px;
+      font-weight: 700;
+      letter-spacing: 0.08em;
+      text-transform: uppercase;
+      color: #160f12;
+      background: linear-gradient(110deg, var(--accent-pos), #ffd089 52%, var(--accent-neg));
+      box-shadow: 0 8px 26px rgba(255, 156, 66, 0.28);
+      transition: transform 0.12s ease, box-shadow 0.2s ease;
+    }
+
+    .btn:hover {
+      transform: translateY(-1px);
+      box-shadow: 0 12px 30px rgba(77, 224, 210, 0.34);
+    }
+
+    .btn:active {
+      transform: translateY(1px);
+    }
+
+    .summary-grid {
+      display: grid;
+      grid-template-columns: repeat(3, 1fr);
+      gap: 10px;
+      margin: 18px 0 24px;
+    }
+
+    .summary-cell {
+      background: rgba(255, 255, 255, 0.04);
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      border-radius: 10px;
+      padding: 10px 6px;
+    }
+
+    .summary-cell .val {
+      font-size: 22px;
+      font-weight: 800;
+      color: var(--text-main);
+    }
+
+    .summary-cell .lbl {
+      font-size: 10px;
+      text-transform: uppercase;
+      letter-spacing: 0.1em;
+      color: var(--text-dim);
+      margin-top: 2px;
+    }
+
+    .hidden {
+      display: none !important;
+    }
+  </style>
+</head>
+<body>
+  <canvas id="game"></canvas>
+
+  <div id="hud">
+    <div class="hud-top">
+      <div class="hud-group">
+        <div class="stat-box">
+          <div class="stat-label">Score</div>
+          <div class="stat-value"><span id="score">0</span><span id="combo" class="combo-badge"></span></div>
+        </div>
+        <div class="stat-box">
+          <div class="stat-label">Bridges</div>
+          <div class="stat-value" id="bridges">0</div>
+        </div>
+      </div>
+
+      <div class="hud-group">
+        <div class="stat-box">
+          <div class="stat-label">Integrity</div>
+          <div class="integrity-pips" id="integrity">
+            <span class="pip"></span>
+            <span class="pip"></span>
+            <span class="pip"></span>
+          </div>
+        </div>
+        <button id="mute-btn" title="Toggle Sound (M)" aria-label="Toggle Sound">🔊</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Title Screen -->
+  <div id="start-overlay" class="overlay">
+    <div class="card">
+      <div class="title">Vitric Alembic</div>
+      <div class="subtitle">
+        Volcanic Glass Quarry · Catch and pair opposite-polarity blocks to lock stable bridges. Avoid same-polarity repulsion and shattering glass shards.
+      </div>
+      <div class="legend">
+        <div class="legend-item">
+          <span class="swatch pos">+</span>
+          <span>Anode Block<br><small style="color:#a39590">Pairs with −</small></span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch neg">−</span>
+          <span>Cathode Block<br><small style="color:#a39590">Pairs with +</small></span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch vapor">✦</span>
+          <span>Vapor Fraction<br><small style="color:#a39590">Safe bonus</small></span>
+        </div>
+        <div class="legend-item">
+          <span class="swatch shard">!</span>
+          <span>Glass Shard<br><small style="color:#a39590">Cracks cup</small></span>
+        </div>
+      </div>
+      <div class="controls-hint">
+        Move: <kbd>A</kbd>/<kbd>D</kbd>, <kbd>←</kbd>/<kbd>→</kbd>, or Mouse/Touch &nbsp;·&nbsp; Throw held block: <kbd>Space</kbd> / Click
+      </div>
+      <button id="start-btn" class="btn">Begin Distillation</button>
+    </div>
+  </div>
+
+  <!-- Game Over Screen -->
+  <div id="over-overlay" class="overlay hidden">
+    <div class="card">
+      <div class="title">Alembic Shattered</div>
+      <div class="subtitle">The vitric vessel gave way beneath the quarry fall.</div>
+      <div class="summary-grid">
+        <div class="summary-cell">
+          <div class="val" id="final-score">0</div>
+          <div class="lbl">Score</div>
+        </div>
+        <div class="summary-cell">
+          <div class="val" id="final-bridges">0</div>
+          <div class="lbl">Bridges</div>
+        </div>
+        <div class="summary-cell">
+          <div class="val" id="best-score">0</div>
+          <div class="lbl">Best</div>
+        </div>
+      </div>
+      <button id="restart-btn" class="btn">Reforge Alembic</button>
+    </div>
+  </div>
+
+  <script>
+    (() => {
+      const canvas = document.getElementById("game");
+      const ctx = canvas.getContext("2d");
+
+      const scoreEl = document.getElementById("score");
+      const comboEl = document.getElementById("combo");
+      const bridgesEl = document.getElementById("bridges");
+      const integrityEl = document.getElementById("integrity");
+      const muteBtn = document.getElementById("mute-btn");
+      const startOverlay = document.getElementById("start-overlay");
+      const overOverlay = document.getElementById("over-overlay");
+      const startBtn = document.getElementById("start-btn");
+      const restartBtn = document.getElementById("restart-btn");
+      const finalScoreEl = document.getElementById("final-score");
+      const finalBridgesEl = document.getElementById("final-bridges");
+      const bestScoreEl = document.getElementById("best-score");
+
+      const STORAGE_KEY = "vitric-alembic-best-v1";
+      let bestScore = Number(localStorage.getItem(STORAGE_KEY) || 0);
+
+      // Web Audio Synthesizer
+      let audioCtx = null;
+      let muted = false;
+
+      function ensureAudio() {
+        if (muted) return null;
+        if (!audioCtx) {
+          const AC = window.AudioContext || window.webkitAudioContext;
+          if (AC) audioCtx = new AC();
+        }
+        if (audioCtx && audioCtx.state === "suspended") {
+          audioCtx.resume().catch(() => {});
+        }
+        return audioCtx;
+      }
+
+      function playTone(freq, type = "sine", duration = 0.14, gain = 0.12, slide = null) {
+        const ac = ensureAudio();
+        if (!ac) return;
+        const now = ac.currentTime;
+        const osc = ac.createOscillator();
+        const g = ac.createGain();
+        osc.type = type;
+        osc.frequency.setValueAtTime(freq, now);
+        if (slide) osc.frequency.exponentialRampToValueAtTime(Math.max(40, slide), now + duration);
+        g.gain.setValueAtTime(0.0001, now);
+        g.gain.linearRampToValueAtTime(gain, now + 0.012);
+        g.gain.exponentialRampToValueAtTime(0.0001, now + duration);
+        osc.connect(g);
+        g.connect(ac.destination);
+        osc.start(now);
+        osc.stop(now + duration + 0.02);
+      }
+
+      const sfx = {
+        catch(polarity) {
+          playTone(polarity === "+" ? 420 : 340, "triangle", 0.13, 0.12, polarity === "+" ? 520 : 410);
+        },
+        bridge(combo) {
+          const root = 330 * Math.pow(1.04, Math.min(combo, 8));
+          playTone(root, "sine", 0.28, 0.11);
+          setTimeout(() => playTone(root * 1.25, "sine", 0.3, 0.1), 40);
+          setTimeout(() => playTone(root * 1.5, "triangle", 0.34, 0.08), 80);
+        },
+        repel() {
+          playTone(170, "sawtooth", 0.18, 0.1, 88);
+          playTone(230, "square", 0.12, 0.05, 110);
+        },
+        vapor() {
+          playTone(620, "sine", 0.16, 0.08, 940);
+        },
+        throw() {
+          playTone(280, "triangle", 0.1, 0.08, 520);
+        },
+        shatter() {
+          playTone(190, "sawtooth", 0.26, 0.14, 55);
+          playTone(1180, "triangle", 0.14, 0.09, 320);
+          setTimeout(() => playTone(840, "sine", 0.18, 0.07, 210), 45);
+        },
+        intercept() {
+          playTone(760, "triangle", 0.16, 0.1, 1280);
+          playTone(440, "sine", 0.12, 0.08, 660);
+        }
+      };
+
+      muteBtn.addEventListener("click", () => {
+        muted = !muted;
+        muteBtn.textContent = muted ? "🔇" : "🔊";
+      });
+
+      // Viewport
+      let W = 1280;
+      let H = 720;
+      let DPR = 1;
+
+      function resize() {
+        DPR = Math.min(window.devicePixelRatio || 1, 2);
+        W = window.innerWidth;
+        H = window.innerHeight;
+        canvas.width = Math.floor(W * DPR);
+        canvas.height = Math.floor(H * DPR);
+        ctx.setTransform(DPR, 0, 0, DPR, 0, 0);
+        player.y = H - 78;
+        player.x = Math.max(player.w / 2 + 24, Math.min(W - player.w / 2 - 24, player.x));
+      }
+
+      // Game State
+      let mode = "start"; // "start" | "play" | "over"
+      let score = 0;
+      let bridgesLocked = 0;
+      let combo = 0;
+      let integrity = 3;
+      let elapsed = 0;
+      let spawnTimer = 0.7;
+      let shakeTime = 0;
+      let shakeMag = 0;
+      let hitFlash = 0;
+      let lockPulse = 0;
+
+      const player = {
+        x: 640,
+        y: 640,
+        vx: 0,
+        w: 96,
+        h: 62,
+        held: null, // "+" | "-" | null
+        recoil: 0,
+        tilt: 0,
+        invuln: 0
+      };
+
+      const keys = { left: false, right: false };
+      let pointerX = null;
+
+      let entities = [];
+      let projectiles = [];
+      let particles = [];
+      let floatingTexts = [];
+      let ash = [];
+      let bridgeSlots = []; // visual locked bridges in background quarry
+
+      function initAsh() {
+        ash = [];
+        for (let i = 0; i < 42; i++) {
+          ash.push({
+            x: Math.random() * W,
+            y: Math.random() * H,
+            r: 1 + Math.random() * 2.2,
+            vy: -14 - Math.random() * 26,
+            vx: -8 + Math.random() * 16,
+            alpha: 0.15 + Math.random() * 0.35,
+            ember: Math.random() < 0.35
+          });
+        }
+      }
+
+      function updateHUD() {
+        scoreEl.textContent = String(score);
+        bridgesEl.textContent = String(bridgesLocked);
+        comboEl.textContent = combo >= 2 ? `×${combo}` : "";
+        const pips = integrityEl.querySelectorAll(".pip");
+        pips.forEach((p, i) => {
+          p.classList.toggle("broken", i >= integrity);
+        });
+      }
+
+      function startGame() {
+        ensureAudio();
+        mode = "play";
+        score = 0;
+        bridgesLocked = 0;
+        combo = 0;
+        integrity = 3;
+        elapsed = 0;
+        spawnTimer = 0.45;
+        shakeTime = 0;
+        hitFlash = 0;
+        lockPulse = 0;
+        player.x = W / 2;
+        player.vx = 0;
+        player.held = null;
+        player.recoil = 0;
+        player.tilt = 0;
+        player.invuln = 0;
+        entities = [];
+        projectiles = [];
+        particles = [];
+        floatingTexts = [];
+        bridgeSlots = [];
+        updateHUD();
+        startOverlay.classList.add("hidden");
+        overOverlay.classList.add("hidden");
+      }
+
+      function endGame() {
+        mode = "over";
+        if (score > bestScore) {
+          bestScore = score;
+          localStorage.setItem(STORAGE_KEY, String(bestScore));
+        }
+        finalScoreEl.textContent = String(score);
+        finalBridgesEl.textContent = String(bridgesLocked);
+        bestScoreEl.textContent = String(bestScore);
+        overOverlay.classList.remove("hidden");
+      }
+
+      function addShake(mag, duration = 0.22) {
+        shakeMag = Math.max(shakeMag, mag);
+        shakeTime = Math.max(shakeTime, duration);
+      }
+
+      function spawnBurst(x, y, color, count = 16, speed = 220) {
+        for (let i = 0; i < count; i++) {
+          const ang = (Math.PI * 2 * i) / count + (Math.random() - 0.5) * 0.4;
+          const spd = speed * (0.4 + Math.random() * 0.8);
+          particles.push({
+            x,
+            y,
+            vx: Math.cos(ang) * spd,
+            vy: Math.sin(ang) * spd - 40,
+            life: 0.4 + Math.random() * 0.35,
+            maxLife: 0.75,
+            r: 2 + Math.random() * 3.5,
+            color,
+            gravity: 320
+          });
+        }
+      }
+
+      function addFloatText(x, y, text, color) {
+        floatingTexts.push({
+          x,
+          y,
+          text,
+          color,
+          life: 0.9,
+          maxLife: 0.9
+        });
+      }
+
+      function throwHeldBlock() {
+        if (mode !== "play" || !player.held) return;
+        const polarity = player.held;
+        player.held = null;
+        player.recoil = 7;
+        projectiles.push({
+          x: player.x,
+          y: player.y - player.h * 0.5,
+          vx: player.vx * 0.32,
+          vy: -640,
+          r: 18,
+          polarity,
+          rot: 0
+        });
+        sfx.throw();
+        spawnBurst(player.x, player.y - 24, polarity === "+" ? "#ff9c42" : "#4de0d2", 8, 130);
+      }
+
+      function spawnEntity() {
+        const margin = Math.max(64, W * 0.08);
+        const x = margin + Math.random() * (W - margin * 2);
+        const difficulty = Math.min(1, elapsed / 75);
+        const rRoll = Math.random();
+        const shardChance = 0.16 + difficulty * 0.16;
+        const vaporChance = 0.16;
+
+        let type;
+        if (rRoll < shardChance) {
+          type = "shard";
+        } else if (rRoll < shardChance + vaporChance) {
+          type = "vapor";
+        } else {
+          // Slightly bias toward opposite of what the player holds to keep flow brisk
+          if (player.held === "+" && Math.random() < 0.56) type = "-";
+          else if (player.held === "-" && Math.random() < 0.56) type = "+";
+          else type = Math.random() < 0.5 ? "+" : "-";
+        }
+
+        const baseSpeed = 135 + difficulty * 135;
+        entities.push({
+          type,
+          x,
+          y: -36,
+          vx: type === "vapor" ? (Math.random() - 0.5) * 40 : (Math.random() - 0.5) * 26,
+          vy:
+            type === "shard"
+              ? baseSpeed * (1.12 + Math.random() * 0.25)
+              : type === "vapor"
+              ? baseSpeed * (0.68 + Math.random() * 0.18)
+              : baseSpeed * (0.86 + Math.random() * 0.26),
+          r: type === "shard" ? 19 : type === "vapor" ? 14 : 20,
+          rot: Math.random() * Math.PI * 2,
+          vrot: (Math.random() - 0.5) * (type === "shard" ? 5.2 : 1.4),
+          repelled: false,
+          phase: Math.random() * Math.PI * 2
+        });
+      }
+
+      // Input Listeners
+      window.addEventListener("keydown", (e) => {
+        if (e.code === "ArrowLeft" || e.code === "KeyA") {
+          keys.left = true;
+          pointerX = null;
+        }
+        if (e.code === "ArrowRight" || e.code === "KeyD") {
+          keys.right = true;
+          pointerX = null;
+        }
+        if (e.code === "KeyM") {
+          muted = !muted;
+          muteBtn.textContent = muted ? "🔇" : "🔊";
+        }
+        if (e.code === "Space" || e.code === "ArrowUp" || e.code === "KeyW") {
+          e.preventDefault();
+          if (mode === "play") throwHeldBlock();
+          else if (mode === "start" || mode === "over") startGame();
+        }
+        if (e.code === "Enter" && (mode === "start" || mode === "over")) {
+          startGame();
+        }
+      });
+
+      window.addEventListener("keyup", (e) => {
+        if (e.code === "ArrowLeft" || e.code === "KeyA") keys.left = false;
+        if (e.code === "ArrowRight" || e.code === "KeyD") keys.right = false;
+      });
+
+      canvas.addEventListener("pointermove", (e) => {
+        if (mode !== "play") return;
+        pointerX = e.clientX;
+      });
+
+      canvas.addEventListener("pointerdown", (e) => {
+        if (mode !== "play") return;
+        pointerX = e.clientX;
+        if (player.held) throwHeldBlock();
+      });
+
+      startBtn.addEventListener("click", startGame);
+      restartBtn.addEventListener("click", startGame);
+      window.addEventListener("resize", resize);
+
+      // Update Loop
+      function update(dt) {
+        elapsed += mode === "play" ? dt : dt * 0.4;
+
+        // Ash / Embers drift
+        for (const a of ash) {
+          a.x += a.vx * dt;
+          a.y += a.vy * dt;
+          if (a.y < -10) {
+            a.y = H + 10;
+            a.x = Math.random() * W;
+          }
+          if (a.x < -10) a.x = W + 10;
+          if (a.x > W + 10) a.x = -10;
+        }
+
+        if (shakeTime > 0) shakeTime = Math.max(0, shakeTime - dt);
+        if (hitFlash > 0) hitFlash = Math.max(0, hitFlash - dt * 2.4);
+        if (lockPulse > 0) lockPulse = Math.max(0, lockPulse - dt * 2.0);
+        if (player.recoil > 0) player.recoil = Math.max(0, player.recoil - dt * 36);
+        if (player.invuln > 0) player.invuln = Math.max(0, player.invuln - dt);
+
+        if (mode === "play") {
+          // Player movement
+          const maxSpeed = 620;
+          let targetVx = 0;
+          if (keys.left) targetVx -= maxSpeed;
+          if (keys.right) targetVx += maxSpeed;
+
+          if (pointerX !== null && !keys.left && !keys.right) {
+            const dx = pointerX - player.x;
+            targetVx = Math.max(-maxSpeed, Math.min(maxSpeed, dx * 9.5));
+          }
+
+          player.vx += (targetVx - player.vx) * Math.min(1, dt * 15);
+          player.x += player.vx * dt;
+          const minX = player.w / 2 + 24;
+          const maxX = W - player.w / 2 - 24;
+          if (player.x < minX) {
+            player.x = minX;
+            player.vx *= -0.15;
+          } else if (player.x > maxX) {
+            player.x = maxX;
+            player.vx *= -0.15;
+          }
+          player.tilt += (player.vx * 0.00032 - player.tilt) * Math.min(1, dt * 12);
+
+          // Spawn cadence
+          spawnTimer -= dt;
+          if (spawnTimer <= 0) {
+            spawnEntity();
+            const difficulty = Math.min(1, elapsed / 75);
+            spawnTimer = Math.max(0.42, 1.05 - difficulty * 0.56) * (0.8 + Math.random() * 0.4);
+          }
+
+          // Projectiles (thrown polarity blocks)
+          for (let i = projectiles.length - 1; i >= 0; i--) {
+            const p = projectiles[i];
+            p.x += p.vx * dt;
+            p.y += p.vy * dt;
+            p.rot += dt * 7;
+
+            let removed = false;
+            for (let j = entities.length - 1; j >= 0; j--) {
+              const e = entities[j];
+              const dx = p.x - e.x;
+              const dy = p.y - e.y;
+              if (dx * dx + dy * dy < (p.r + e.r) * (p.r + e.r)) {
+                if (e.type === "shard") {
+                  score += 60;
+                  updateHUD();
+                  sfx.intercept();
+                  spawnBurst(e.x, e.y, "#ffdbe2", 16, 260);
+                  addFloatText(e.x, e.y, "SHATTERED +60", "#ffdbe2");
+                  entities.splice(j, 1);
+                  projectiles.splice(i, 1);
+                  removed = true;
+                  break;
+                } else if ((e.type === "+" && p.polarity === "-") || (e.type === "-" && p.polarity === "+")) {
+                  combo += 1;
+                  bridgesLocked += 1;
+                  const pts = 120 * Math.min(combo, 6);
+                  score += pts;
+                  lockPulse = 1;
+                  bridgeSlots.push({
+                    x: Math.max(80, Math.min(W - 80, e.x)),
+                    y: Math.max(96, Math.min(H - 170, e.y)),
+                    born: elapsed
+                  });
+                  if (bridgeSlots.length > 10) bridgeSlots.shift();
+                  updateHUD();
+                  sfx.bridge(combo);
+                  spawnBurst(e.x, e.y, "#fff0d6", 20, 260);
+                  addFloatText(e.x, e.y, `AIR BRIDGE +${pts}`, "#fff0d6");
+                  entities.splice(j, 1);
+                  projectiles.splice(i, 1);
+                  removed = true;
+                  break;
+                }
+              }
+            }
+            if (!removed && (p.y < -40 || p.x < -40 || p.x > W + 40)) {
+              projectiles.splice(i, 1);
+            }
+          }
+
+          // Falling entities
+          const catchY = player.y - player.h * 0.28;
+          for (let i = entities.length - 1; i >= 0; i--) {
+            const e = entities[i];
+            e.phase += dt * 3;
+            e.x += (e.vx + (e.type === "vapor" ? Math.sin(e.phase) * 28 : 0)) * dt;
+            e.y += e.vy * dt;
+            if (e.repelled) {
+              e.vy += 680 * dt;
+            }
+            e.rot += e.vrot * dt;
+
+            if (e.x < e.r + 16) {
+              e.x = e.r + 16;
+              e.vx = Math.abs(e.vx);
+            } else if (e.x > W - e.r - 16) {
+              e.x = W - e.r - 16;
+              e.vx = -Math.abs(e.vx);
+            }
+
+            // Catch detection inside alembic mouth
+            if (
+              !e.repelled &&
+              Math.abs(e.x - player.x) < player.w * 0.52 + e.r * 0.35 &&
+              e.y + e.r * 0.6 >= catchY - 10 &&
+              e.y - e.r * 0.4 <= player.y + 18
+            ) {
+              if (e.type === "vapor") {
+                const pts = 35 * Math.max(1, Math.min(combo, 5));
+                score += pts;
+                updateHUD();
+                sfx.vapor();
+                spawnBurst(e.x, e.y, "#e4b8ff", 12, 160);
+                addFloatText(e.x, e.y - 12, `+${pts}`, "#e4b8ff");
+                entities.splice(i, 1);
+                continue;
+              }
+
+              if (e.type === "shard") {
+                if (player.invuln <= 0) {
+                  integrity -= 1;
+                  combo = 0;
+                  player.invuln = 1.0;
+                  hitFlash = 1;
+                  addShake(11, 0.32);
+                  sfx.shatter();
+                  spawnBurst(player.x, player.y - 10, "#ff4f6d", 24, 300);
+                  addFloatText(player.x, player.y - 44, "CRACKED!", "#ff6b84");
+                  updateHUD();
+                  if (integrity <= 0) {
+                    endGame();
+                  }
+                }
+                entities.splice(i, 1);
+                continue;
+              }
+
+              // Polarity block (+ or -)
+              if (!player.held) {
+                player.held = e.type;
+                player.recoil = 5;
+                sfx.catch(e.type);
+                spawnBurst(e.x, e.y, e.type === "+" ? "#ff9c42" : "#4de0d2", 10, 140);
+                entities.splice(i, 1);
+                continue;
+              }
+
+              if (player.held !== e.type) {
+                // Opposite polarity -> LOCK BRIDGE!
+                player.held = null;
+                player.recoil = 8;
+                combo += 1;
+                bridgesLocked += 1;
+                const pts = 100 * Math.min(combo, 6);
+                score += pts;
+                lockPulse = 1;
+                bridgeSlots.push({
+                  x: W * 0.16 + ((bridgesLocked - 1) % 5) * (W * 0.17),
+                  y: H - 150 - Math.floor((bridgesLocked - 1) / 5) * 44,
+                  born: elapsed
+                });
+                if (bridgeSlots.length > 15) bridgeSlots.shift();
+                updateHUD();
+                sfx.bridge(combo);
+                spawnBurst(player.x, player.y - 18, "#ffe4b5", 22, 260);
+                spawnBurst(player.x, player.y - 18, "#4de0d2", 10, 200);
+                addFloatText(player.x, player.y - 46, `BRIDGE +${pts}`, "#fff0d6");
+                entities.splice(i, 1);
+                continue;
+              }
+
+              // Same polarity -> REPEL!
+              e.repelled = true;
+              const dir = e.x >= player.x ? 1 : -1;
+              e.vx = dir * (260 + Math.random() * 90);
+              e.vy = -340;
+              e.vrot = dir * 8;
+              player.vx -= dir * 240;
+              player.recoil = 7;
+              combo = 0;
+              updateHUD();
+              addShake(6, 0.16);
+              sfx.repel();
+              spawnBurst(e.x, e.y, e.type === "+" ? "#ff9c42" : "#4de0d2", 14, 240);
+              addFloatText(player.x, player.y - 44, "REPELLED!", "#ff9876");
+              continue;
+            }
+
+            if (e.y > H + 50 || e.x < -80 || e.x > W + 80) {
+              entities.splice(i, 1);
+            }
+          }
+        }
+
+        // Particles
+        for (let i = particles.length - 1; i >= 0; i--) {
+          const p = particles[i];
+          p.life -= dt;
+          if (p.life <= 0) {
+            particles.splice(i, 1);
+            continue;
+          }
+          p.x += p.vx * dt;
+          p.y += p.vy * dt;
+          p.vy += p.gravity * dt;
+        }
+
+        // Floating text
+        for (let i = floatingTexts.length - 1; i >= 0; i--) {
+          const t = floatingTexts[i];
+          t.life -= dt;
+          t.y -= 48 * dt;
+          if (t.life <= 0) floatingTexts.splice(i, 1);
+        }
+      }
+
+      // Drawing Helpers
+      function drawBackground() {
+        // Deep volcanic quarry gradient
+        const grad = ctx.createLinearGradient(0, 0, 0, H);
+        grad.addColorStop(0, "#100c14");
+        grad.addColorStop(0.55, "#191119");
+        grad.addColorStop(0.84, "#2c1415");
+        grad.addColorStop(1, "#4e1e14");
+        ctx.fillStyle = grad;
+        ctx.fillRect(0, 0, W, H);
+
+        // Distant magma glow rising at center-bottom
+        const glow = ctx.createRadialGradient(W / 2, H + 40, 20, W / 2, H, Math.max(W, H) * 0.58);
+        glow.addColorStop(0, `rgba(255, 118, 48, ${0.32 + lockPulse * 0.16})`);
+        glow.addColorStop(0.5, "rgba(180, 52, 34, 0.12)");
+        glow.addColorStop(1, "rgba(0, 0, 0, 0)");
+        ctx.fillStyle = glow;
+        ctx.fillRect(0, 0, W, H);
+
+        // Stylized basalt quarry pillars left & right
+        ctx.fillStyle = "rgba(10, 8, 12, 0.72)";
+        ctx.beginPath();
+        ctx.moveTo(0, 0);
+        ctx.lineTo(W * 0.08, 0);
+        ctx.lineTo(W * 0.05, H * 0.35);
+        ctx.lineTo(W * 0.09, H * 0.68);
+        ctx.lineTo(W * 0.04, H);
+        ctx.lineTo(0, H);
+        ctx.closePath();
+        ctx.fill();
+
+        ctx.beginPath();
+        ctx.moveTo(W, 0);
+        ctx.lineTo(W * 0.92, 0);
+        ctx.lineTo(W * 0.95, H * 0.32);
+        ctx.lineTo(W * 0.91, H * 0.7);
+        ctx.lineTo(W * 0.96, H);
+        ctx.lineTo(W, H);
+        ctx.closePath();
+        ctx.fill();
+
+        // Locked polarity bridges glowing in the background chasm
+        for (const b of bridgeSlots) {
+          const age = elapsed - b.born;
+          const pulse = 0.55 + Math.sin(elapsed * 2.5 + b.x) * 0.18;
+          ctx.save();
+          ctx.translate(b.x, b.y);
+          const alpha = Math.min(1, age * 2) * 0.45 * pulse;
+          const bg = ctx.createLinearGradient(-46, 0, 46, 0);
+          bg.addColorStop(0, `rgba(255, 156, 66, ${alpha})`);
+          bg.addColorStop(0.5, `rgba(255, 240, 214, ${alpha * 1.3})`);
+          bg.addColorStop(1, `rgba(77, 224, 210, ${alpha})`);
+          ctx.strokeStyle = bg;
+          ctx.lineWidth = 5;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(-42, 0);
+          ctx.lineTo(42, 0);
+          ctx.stroke();
+
+          ctx.fillStyle = `rgba(255, 240, 214, ${alpha * 0.9})`;
+          ctx.beginPath();
+          ctx.arc(-42, 0, 4, 0, Math.PI * 2);
+          ctx.arc(42, 0, 4, 0, Math.PI * 2);
+          ctx.fill();
+          ctx.restore();
+        }
+
+        // Drifting ash & embers
+        for (const a of ash) {
+          ctx.fillStyle = a.ember
+            ? `rgba(255, 168, 88, ${a.alpha})`
+            : `rgba(210, 195, 190, ${a.alpha * 0.5})`;
+          ctx.beginPath();
+          ctx.arc(a.x, a.y, a.r, 0, Math.PI * 2);
+          ctx.fill();
+        }
+      }
+
+      function drawPolarityBlock(x, y, r, polarity, rot) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+
+        const isPos = polarity === "+";
+        const col = isPos ? "#ff9c42" : "#4de0d2";
+        const bg = isPos ? "rgba(62, 28, 12, 0.88)" : "rgba(10, 46, 48, 0.88)";
+
+        ctx.shadowColor = col;
+        ctx.shadowBlur = 16;
+
+        // Chamfered crystal square
+        const s = r * 0.92;
+        const c = 6;
+        ctx.beginPath();
+        ctx.moveTo(-s + c, -s);
+        ctx.lineTo(s - c, -s);
+        ctx.lineTo(s, -s + c);
+        ctx.lineTo(s, s - c);
+        ctx.lineTo(s - c, s);
+        ctx.lineTo(-s + c, s);
+        ctx.lineTo(-s, s - c);
+        ctx.lineTo(-s, -s + c);
+        ctx.closePath();
+        ctx.fillStyle = bg;
+        ctx.fill();
+        ctx.lineWidth = 2.4;
+        ctx.strokeStyle = col;
+        ctx.stroke();
+
+        // Crisp glyph
+        ctx.shadowBlur = 0;
+        ctx.strokeStyle = "#fff8f0";
+        ctx.lineWidth = 3.5;
+        ctx.lineCap = "round";
+        ctx.beginPath();
+        ctx.moveTo(-7, 0);
+        ctx.lineTo(7, 0);
+        if (isPos) {
+          ctx.moveTo(0, -7);
+          ctx.lineTo(0, 7);
+        }
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawVapor(x, y, r, phase) {
+        ctx.save();
+        ctx.translate(x, y);
+        const pulse = 1 + Math.sin(phase * 1.8) * 0.14;
+        const g = ctx.createRadialGradient(0, 0, 1, 0, 0, r * 1.45 * pulse);
+        g.addColorStop(0, "rgba(255, 245, 255, 0.95)");
+        g.addColorStop(0.45, "rgba(228, 184, 255, 0.6)");
+        g.addColorStop(1, "rgba(228, 184, 255, 0)");
+        ctx.fillStyle = g;
+        ctx.beginPath();
+        ctx.arc(0, 0, r * 1.45 * pulse, 0, Math.PI * 2);
+        ctx.fill();
+        ctx.restore();
+      }
+
+      function drawShard(x, y, r, rot) {
+        ctx.save();
+        ctx.translate(x, y);
+        ctx.rotate(rot);
+        ctx.shadowColor = "#ff4f6d";
+        ctx.shadowBlur = 14;
+
+        ctx.beginPath();
+        ctx.moveTo(0, -r * 1.18);
+        ctx.lineTo(r * 0.72, r * 0.85);
+        ctx.lineTo(-r * 0.1, r * 0.55);
+        ctx.lineTo(-r * 0.82, r * 0.92);
+        ctx.closePath();
+
+        const g = ctx.createLinearGradient(-r, -r, r, r);
+        g.addColorStop(0, "#fff0f3");
+        g.addColorStop(0.45, "#ff5b78");
+        g.addColorStop(1, "#4a0e1f");
+        ctx.fillStyle = g;
+        ctx.fill();
+        ctx.lineWidth = 1.6;
+        ctx.strokeStyle = "#ffdbe2";
+        ctx.stroke();
+        ctx.restore();
+      }
+
+      function drawAlembic() {
+        const blink = player.invuln > 0 && Math.floor(player.invuln * 14) % 2 === 0;
+        ctx.save();
+        ctx.translate(player.x, player.y + player.recoil);
+        ctx.rotate(player.tilt);
+        if (blink) ctx.globalAlpha = 0.55;
+
+        const hw = player.w / 2;
+        const hh = player.h / 2;
+
+        // Subtle rim glow based on held polarity
+        const glowColor =
+          player.held === "+"
+            ? "rgba(255, 156, 66, 0.55)"
+            : player.held === "-"
+            ? "rgba(77, 224, 210, 0.55)"
+            : "rgba(210, 240, 255, 0.3)";
+
+        // Internal liquid meniscus when holding a polarity
+        if (player.held) {
+          const col = player.held === "+" ? "#ff9c42" : "#4de0d2";
+          ctx.save();
+          ctx.beginPath();
+          ctx.moveTo(-hw + 9, -6);
+          ctx.quadraticCurveTo(0, -1, hw - 9, -6);
+          ctx.lineTo(hw - 16, hh - 6);
+          ctx.quadraticCurveTo(0, hh + 6, -hw + 16, hh - 6);
+          ctx.closePath();
+          const lg = ctx.createLinearGradient(0, -8, 0, hh);
+          lg.addColorStop(0, player.held === "+" ? "rgba(255, 180, 96, 0.72)" : "rgba(110, 240, 226, 0.72)");
+          lg.addColorStop(1, player.held === "+" ? "rgba(200, 72, 20, 0.85)" : "rgba(18, 128, 134, 0.85)");
+          ctx.fillStyle = lg;
+          ctx.fill();
+
+          // Held polarity symbol inside cup
+          ctx.strokeStyle = "#fff8f0";
+          ctx.lineWidth = 3.2;
+          ctx.lineCap = "round";
+          ctx.beginPath();
+          ctx.moveTo(-8, 6);
+          ctx.lineTo(8, 6);
+          if (player.held === "+") {
+            ctx.moveTo(0, -2);
+            ctx.lineTo(0, 14);
+          }
+          ctx.stroke();
+          ctx.restore();
+        }
+
+        // Vitric glass alembic vessel silhouette
+        ctx.shadowColor = glowColor;
+        ctx.shadowBlur = 18;
+        ctx.beginPath();
+        ctx.moveTo(-hw - 6, -hh);
+        ctx.lineTo(-hw + 4, -hh + 10);
+        ctx.lineTo(-hw + 12, hh - 4);
+        ctx.quadraticCurveTo(0, hh + 12, hw - 12, hh - 4);
+        ctx.lineTo(hw - 4, -hh + 10);
+        ctx.lineTo(hw + 6, -hh);
+        ctx.lineWidth = 3;
+        ctx.strokeStyle = "rgba(232, 246, 255, 0.92)";
+        ctx.stroke();
+
+        // Translucent body fill
+        ctx.shadowBlur = 0;
+        const bodyGrad = ctx.createLinearGradient(-hw, -hh, hw, hh);
+        bodyGrad.addColorStop(0, "rgba(255, 255, 255, 0.16)");
+        bodyGrad.addColorStop(0.5, "rgba(170, 220, 240, 0.05)");
+        bodyGrad.addColorStop(1, "rgba(255, 255, 255, 0.12)");
+        ctx.fillStyle = bodyGrad;
+        ctx.fill();
+
+        // Specular highlight arc
+        ctx.beginPath();
+        ctx.moveTo(-hw + 10, -hh + 16);
+        ctx.lineTo(-hw + 17, hh - 10);
+        ctx.lineWidth = 2.2;
+        ctx.strokeStyle = "rgba(255, 255, 255, 0.48)";
+        ctx.stroke();
+
+        // Hairline cracks based on damage
+        if (integrity <= 2) {
+          ctx.strokeStyle = "rgba(255, 225, 232, 0.8)";
+          ctx.lineWidth = 1.4;
+          ctx.beginPath();
+          ctx.moveTo(hw - 14, -hh + 14);
+          ctx.lineTo(hw - 22, -2);
+          ctx.lineTo(hw - 16, 12);
+          ctx.stroke();
+        }
+        if (integrity <= 1) {
+          ctx.beginPath();
+          ctx.moveTo(-hw + 20, -hh + 12);
+          ctx.lineTo(-hw + 28, 4);
+          ctx.lineTo(-hw + 20, 18);
+          ctx.lineTo(-hw + 30, 24);
+          ctx.stroke();
+        }
+
+        ctx.restore();
+      }
+
+      function render() {
+        ctx.save();
+        if (shakeTime > 0) {
+          const sx = (Math.random() - 0.5) * shakeMag * 2;
+          const sy = (Math.random() - 0.5) * shakeMag * 2;
+          ctx.translate(sx, sy);
+        }
+
+        drawBackground();
+
+        // Draw entities
+        for (const e of entities) {
+          if (e.type === "vapor") drawVapor(e.x, e.y, e.r, e.phase);
+          else if (e.type === "shard") drawShard(e.x, e.y, e.r, e.rot);
+          else drawPolarityBlock(e.x, e.y, e.r, e.type, e.rot);
+        }
+
+        // Draw thrown projectiles
+        for (const p of projectiles) {
+          drawPolarityBlock(p.x, p.y, p.r, p.polarity, p.rot);
+        }
+
+        // Draw player alembic
+        drawAlembic();
+
+        // Draw particles
+        for (const p of particles) {
+          const a = Math.max(0, p.life / p.maxLife);
+          ctx.globalAlpha = a;
+          ctx.fillStyle = p.color;
+          ctx.beginPath();
+          ctx.arc(p.x, p.y, p.r * a + 0.8, 0, Math.PI * 2);
+          ctx.fill();
+        }
+        ctx.globalAlpha = 1;
+
+        // Draw floating feedback texts
+        ctx.font = "800 15px system-ui, -apple-system, sans-serif";
+        ctx.textAlign = "center";
+        for (const t of floatingTexts) {
+          const a = Math.max(0, t.life / t.maxLife);
+          ctx.globalAlpha = a;
+          ctx.fillStyle = t.color;
+          ctx.fillText(t.text, t.x, t.y);
+        }
+        ctx.globalAlpha = 1;
+
+        // Damage flash
+        if (hitFlash > 0) {
+          ctx.fillStyle = `rgba(255, 65, 95, ${hitFlash * 0.25})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+
+        ctx.restore();
+      }
+
+      // Main Loop
+      let lastTime = performance.now();
+      function loop(now) {
+        const dt = Math.min(0.05, Math.max(0.001, (now - lastTime) / 1000));
+        lastTime = now;
+        update(dt);
+        render();
+        requestAnimationFrame(loop);
+      }
+
+      initAsh();
+      resize();
+      updateHUD();
+      requestAnimationFrame(loop);
+    })();
+  </script>
+</body>
+</html>
